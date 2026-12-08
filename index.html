@@ -47,17 +47,14 @@ footer{color:var(--muted);font-size:.8rem;margin-top:8px}
 
   <div class="top">
     <div style="display:flex;flex-direction:column;gap:10px">
-      <label>Red base (con prefijo opcional)<input id="base" value="172.16.0.0/16" size="18"></label>
-      <label>Redes (nombre hosts)<textarea id="nets" spellcheck="false"></textarea></label>
+      <label>Red base (con prefijo opcional)<input id="base" value="" placeholder="172.16.0.0/22" size="18"></label>
+      <label>Redes (nombre hosts)<textarea id="nets" spellcheck="false" placeholder="LAN-A 50&#10;LAN-B 20&#10;L1 2"></textarea></label>
     </div>
     <div class="side">
       <p class="help">Una red por renglón: <b>nombre</b> y <b>cantidad de hosts</b>. Los enlaces entre routers se escriben con <b>2</b> hosts (salen /30).</p>
       <p class="help">La calculadora ordena de mayor a menor, busca la n más chica con 2ⁿ − 2 ≥ hosts y asigna cada red justo después de la anterior. El gateway (G) es la última IP útil.</p>
       <label class="inl"><input type="checkbox" id="gw" checked>El número de hosts ya incluye al gateway</label>
       <div class="btns">
-        <button data-ej="caso4">Ejemplo: Caso 4</button>
-        <button data-ej="caso5">Ejemplo: Caso 5</button>
-        <button data-ej="clase">Ejemplo: Ejercicio 3 de clase</button>
         <button id="limpiar">Limpiar</button>
         <button id="imprimir">Imprimir</button>
       </div>
@@ -74,11 +71,6 @@ footer{color:var(--muted);font-size:.8rem;margin-top:8px}
 </div>
 <script>
 (function(){
-const EJ={
- caso4:{base:'192.168.0.0/23',nets:'A 100\nB 20\nC 40\nD 200\nE 2\nF 2\nG 2'},
- caso5:{base:'172.16.0.0/16',nets:'uno 50\ndos 600\ntres 40\ncuatro 70\ncinco 300\nseis 2\nsiete 2'},
- clase:{base:'172.16.0.0/16',nets:'A 50\nB 10\nC 100\nD 150\nE 2\nF 2'}
-};
 const $=id=>document.getElementById(id);
 const toInt=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x);}return n;};
 const ip=n=>[Math.floor(n/16777216)%256,Math.floor(n/65536)%256,Math.floor(n/256)%256,n%256].join('.');
@@ -86,9 +78,6 @@ const mask=pf=>ip(4294967296-Math.pow(2,32-pf));
 const bin=pf=>{let s='';for(let i=0;i<32;i++){s+=i<pf?'1':'0';if(i%8===7&&i<31)s+='.';}return s;};
 const sup=n=>String(n).split('').map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]).join('');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-try{const b=localStorage.getItem('vlsm-base'),n=localStorage.getItem('vlsm-nets'),g=localStorage.getItem('vlsm-gw');
-  $('base').value=b||EJ.caso5.base;$('nets').value=n||EJ.caso5.nets;if(g!==null)$('gw').checked=g==='1';}
-catch(e){$('base').value=EJ.caso5.base;$('nets').value=EJ.caso5.nets;}
 
 function calcular(){
   const t=$('base').value.trim().split('/');const base=toInt(t[0]);const pfBase=t[1]===undefined||t[1]===''?null:+t[1];
@@ -108,7 +97,7 @@ function calcular(){
 }
 function render(){
   const c=calcular();const est=$('estado');
-  try{localStorage.setItem('vlsm-base',$('base').value);localStorage.setItem('vlsm-nets',$('nets').value);localStorage.setItem('vlsm-gw',$('gw').checked?'1':'0');}catch(e){}
+  if(!$('base').value.trim()&&!$('nets').value.trim()){est.className='estado';est.textContent='Escribe la red base y las redes para empezar.';$('hojas').innerHTML='';$('tabla').innerHTML='';return;}
   if(c.error){est.className='estado mal';est.textContent=c.error;$('hojas').innerHTML='';$('tabla').innerHTML='';return;}
   const usadas=c.redes.reduce((s,o)=>s+o.size,0);
   let msg=`Direcciones usadas: ${usadas} · de ${ip(c.inicio)} a ${ip(c.fin)}`;
@@ -125,14 +114,13 @@ function render(){
     t+=`${bin(o.pf)}\n${mask(o.pf).split('.').map(x=>x.padEnd(8,' ')).join(' ')}\n\n`;
     t+=`R  ${ip(o.R)} /${o.pf}\nP  ${ip(o.R+1)}\n`;
     t+=o.enlace?`U  ${ip(o.B-1)}\n`:`U  ${ip(o.B-2)}\nG  ${ip(o.B-1)}\n`;
-    t+=`B  ${ip(o.B)}`;
+    if(!o.enlace)t+=`B  ${ip(o.B)}`;
     return `<div class="hoja">${t}</div>`;}).join('');
-  $('tabla').innerHTML=c.redes.map(o=>`<tr><td><b>${esc(o.nombre)}</b></td><td class="m">${o.h}</td><td class="m">${ip(o.R)}/${o.pf}</td><td class="m">${mask(o.pf)}</td><td class="m">${ip(o.R+1)}</td><td class="m">${ip(o.enlace?o.B-1:o.B-2)}</td><td class="m">${o.enlace?'—':ip(o.B-1)}</td><td class="m">${ip(o.B)}</td></tr>`).join('');
+  $('tabla').innerHTML=c.redes.map(o=>`<tr><td><b>${esc(o.nombre)}</b></td><td class="m">${o.h}</td><td class="m">${ip(o.R)}/${o.pf}</td><td class="m">${mask(o.pf)}</td><td class="m">${ip(o.R+1)}</td><td class="m">${ip(o.enlace?o.B-1:o.B-2)}</td><td class="m">${o.enlace?'—':ip(o.B-1)}</td><td class="m">${o.enlace?'—':ip(o.B)}</td></tr>`).join('');
 }
 document.addEventListener('input',e=>{if(['base','nets','gw'].includes(e.target.id))render();});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.ej){$('base').value=EJ[b.dataset.ej].base;$('nets').value=EJ[b.dataset.ej].nets;render();}
-  if(b.id==='limpiar'){$('nets').value='';render();$('nets').focus();}
+  if(b.id==='limpiar'){$('base').value='';$('nets').value='';render();$('base').focus();}
   if(b.id==='imprimir')window.print();});
 render();
 })();
